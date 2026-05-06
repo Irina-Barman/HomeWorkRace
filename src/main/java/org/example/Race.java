@@ -8,11 +8,11 @@ class Race {
     private static final long MIN_SLEEP = 1000;
     private static final long MAX_SLEEP_EXTRA = 5000;
     private static final int CAR_COUNT = 10;
-    private static final ExecutorService executorService = Executors.newFixedThreadPool(10);
-    private static final Semaphore semaphoreTunnel = new Semaphore(3); // ограничение на въезд в тоннель
-    CyclicBarrier cyclicBarrier = new CyclicBarrier(10); // одновременный старт после подготовки
+    private static final int CAR_TUNNEL_LIMIT = 3;
 
-
+    private static final ExecutorService executorService = Executors.newFixedThreadPool(CAR_COUNT);
+    private static final Semaphore semaphoreTunnel = new Semaphore(CAR_TUNNEL_LIMIT); // ограничение на въезд в тоннель
+    private static final CyclicBarrier cyclicBarrier = new CyclicBarrier(CAR_COUNT); // одновременный старт после подготовки
 
 
     // Запуск гонки: создаёт пул потоков, синхронизаторы, запускает участников, собирает и выводит результаты
@@ -70,7 +70,7 @@ class Race {
     // Вывод результатов: сначала победитель, потом остальные
     private void printResults(List<Map.Entry<Long, String>> results) {
         if (results.isEmpty()) {
-            System.out.println("Нет результатов.");
+            System.out.println("There are no results.");
             return;
         }
         Map.Entry<Long, String> winner = results.get(0);
@@ -112,7 +112,7 @@ class Race {
     }
 
     private void tunnelHighway() {
-        performStage("tarted the tunnel", "finished tunnel");
+        performStage("started the tunnel", "finished tunnel");
     }
 
     private void lastHighway() {
