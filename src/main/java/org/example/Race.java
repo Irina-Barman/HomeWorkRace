@@ -7,18 +7,23 @@ import java.util.concurrent.*;
 class Race {
     private static final long MIN_SLEEP = 1000;
     private static final long MAX_SLEEP_EXTRA = 5000;
+    private static final int CAR_COUNT = 10;
+    private static final ExecutorService executorService = Executors.newFixedThreadPool(10);
+    private static final Semaphore semaphoreTunnel = new Semaphore(3); // ограничение на въезд в тоннель
+    CyclicBarrier cyclicBarrier = new CyclicBarrier(10); // одновременный старт после подготовки
+
+
+
 
     // Запуск гонки: создаёт пул потоков, синхронизаторы, запускает участников, собирает и выводит результаты
     public void startRace() throws InterruptedException, ExecutionException {
-        ExecutorService executorService = Executors.newFixedThreadPool(10);
-        Semaphore semaphore = new Semaphore(3);      // ограничение на въезд в тоннель
-        CyclicBarrier cyclicBarrier = new CyclicBarrier(10); // одновременный старт после подготовки
 
         List<Future<Map.Entry<Long, String>>> futures = new ArrayList<>();
 
         // Создаём и запускаем 10 гонщиков
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < CAR_COUNT; i++) {
             Callable<Map.Entry<Long, String>> task = new Callable<Map.Entry<Long, String>>() {
+
                 @Override
                 public Map.Entry<Long, String> call() throws Exception {
                     String name = Thread.currentThread().getName();
@@ -28,11 +33,11 @@ class Race {
                     cyclicBarrier.await();      // ждём всех у барьера
 
                     firstHighway();             // первая трасса
-                    semaphore.acquire();        // запрос разрешения на въезд в тоннель
+                    semaphoreTunnel.acquire();        // запрос разрешения на въезд в тоннель
                     try {
                         tunnelHighway();        // тоннель
                     } finally {
-                        semaphore.release();    // освободили разрешение
+                        semaphoreTunnel.release();    // освободили разрешение
                     }
                     lastHighway();              // финишная трасса
 
@@ -44,31 +49,38 @@ class Race {
             futures.add(executorService.submit(task));
         }
 
-        executorService.shutdown();   // закроем для приёма новых задач
-
-        // Собираем результаты: TreeMap автоматически сортирует по времени (ключу)
-        Map<Long, String> results = new TreeMap<>();
-        for (Future<Map.Entry<Long, String>> future : futures) {
-            Map.Entry<Long, String> entry = future.get(); // ждём завершения
-            results.put(entry.getKey(), entry.getValue());
+        executorService.shutdown();
+        // Дожидаемся завершения всех задач (необязательно, но надёжнее)
+        if (!executorService.awaitTermination(1, TimeUnit.MINUTES)) {
+            executorService.shutdownNow();
         }
+
+        // Собираем все результаты в список
+        List<Map.Entry<Long, String>> results = new ArrayList<>();
+        for (Future<Map.Entry<Long, String>> future : futures) {
+            results.add(future.get());
+        }
+
+        // Сортируем по времени (ключу) – от меньшего к большему
+        results.sort(Map.Entry.comparingByKey());
 
         printResults(results);
     }
 
     // Вывод результатов: сначала победитель, потом остальные
-    private void printResults(Map<Long, String> results) {
+    private void printResults(List<Map.Entry<Long, String>> results) {
         if (results.isEmpty()) {
             System.out.println("Нет результатов.");
             return;
         }
-        List<Map.Entry<Long, String>> entries = new ArrayList<>(results.entrySet());
-        Map.Entry<Long, String> winner = entries.get(0);
-        System.out.println("\nПОБЕДИТЕЛЬ: " + winner.getValue() + " (время " + winner.getKey() + " мс)");
-        System.out.println("\n=== ОСТАЛЬНЫЕ РЕЗУЛЬТАТЫ ===");
-        for (int i = 1; i < entries.size(); i++) {
-            Map.Entry<Long, String> entry = entries.get(i);
-            System.out.println((i + 1) + ". " + entry.getValue() + " - " + entry.getKey() + " мс");
+        Map.Entry<Long, String> winner = results.get(0);
+        System.out.println("\nWINNER: " + winner.getValue() +
+                " (Time " + winner.getKey() + " ms)");
+        System.out.println("\nOTHER RESULTS: ");
+        for (int i = 1; i < results.size(); i++) {
+            Map.Entry<Long, String> entry = results.get(i);
+            System.out.println((i + 1) + ". " + entry.getValue() +
+                    " - " + entry.getKey() + " ms");
         }
     }
 
@@ -90,20 +102,21 @@ class Race {
 
     private void prep() {
         String name = Thread.currentThread().getName();
+        System.out.println(name + " - started prepared.");
         randomSleep();
-        System.out.println(name + " - готов к заезду.");
+        System.out.println(name + " - finished prepared.");
     }
 
     private void firstHighway() {
-        performStage("Заехал на трассу 1", "Покинул трассу 1");
+        performStage("started the first track", "finished the first track");
     }
 
     private void tunnelHighway() {
-        performStage("Заехал в тоннель", "Покинул тоннель");
+        performStage("tarted the tunnel", "finished tunnel");
     }
 
     private void lastHighway() {
-        performStage("Заехал на финишную трассу", "Покинул финишную трассу");
+        performStage("started the last track", "finished the last track");
     }
 }
 
